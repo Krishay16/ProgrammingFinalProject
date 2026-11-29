@@ -25,7 +25,7 @@ The team uses a shared data contract, one branch and pull request per prompt, fi
 **2. Workflow**
 - **Plan first:** Claude Code proposed a plan for each prompt and only wrote code after I approved it.
 - **My files only:** it was told to edit only Person 1's files. When it found a problem in a teammate's file, it wrote a message for me to send instead of fixing it.
-- **Approval for outward actions:** Claude Code committed, pushed and posted reviews only after I had seen the change and said yes, each time. It never merged. Every one of my PRs was reviewed and merged by Krishay.
+- **Approval for outward actions:** Claude Code committed, pushed and posted reviews only after I had seen the change and said yes, each time. It never merged. Krishay reviewed all my PRs and merged most of them.
 - **Secrets:** Claude Code never opened `.env`. When the SEC contact email was missing, I added it myself.
 
 **3. Where the AI was wrong or misleading, and how I caught it**
@@ -36,7 +36,7 @@ The team uses a shared data contract, one branch and pull request per prompt, fi
 
 **4. What I verified myself, and how**
 - **Tests:** 53 passed for the foundation (PR #1), 193 for the Streamlit fix (PR #12), and 847 on `main` before the README update (PR #23), with 2 live SEC tests skipped by default.
-- **Hand calculations:** the FY2024 ratios for the SYNTHETIC company in `docs/acceptance-tests.md` are worked out from `tests/fixtures/sample_data.py`, independently of the code. Krishay checked all eight in his review.
+- **Hand calculations:** the FY2024 ratios for the SYNTHETIC company in `docs/acceptance-tests.md` are worked out from `tests/fixtures/sample_data.py`, independently of the code. Krishay checked them in his review.
 - **Fresh install:** at my request, Claude Code cloned the repository into an empty folder and followed only the README. Installation worked, all 847 tests passed, and the app ran without a `.env`, with the SYNTHETIC dashboard showing 91.875.
 - **README claims:** before they went into the README, the 847 tests, the 20/20 reconciliation, and the Microsoft, Tesla and leverage statements were checked against the code and `docs/`, by rerunning the tests and the reconciliation.
 - **Screenshots:** Claude Code inspected each new figure before committing (SYNTHETIC at 91.875, Microsoft at 90 / 100, the data-quality panel), and Krishay reviewed them in PR #23.
