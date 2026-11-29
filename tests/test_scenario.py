@@ -323,3 +323,16 @@ def test_page_with_demo_data_and_preset():
     metrics = {m.label: m.value for m in at.metric}
     assert metrics["Reported score (FY2024)"] == "91.875 / 100"
     assert metrics["Stressed scenario score"] == "78.75 / 100"
+
+
+def test_no_threshold_crossed_note_only_when_ratios_move_without_point_changes():
+    from src.ui.scenario_page import points_unchanged_but_ratios_moved
+    f = make_sample_financials()
+    # Debt +1%: D/E 3,200 * 1.01 / 5,400 = 0.5985 (band <= 1.0x unchanged),
+    # net debt / EBITDA (3,232 - 1,500) / 1,800 = 0.962 (band <= 1.0x unchanged).
+    assert points_unchanged_but_ratios_moved(run_scenario(f, ScenarioInputs(debt_change_pct=0.01)))
+    # EBIT -20% crosses bands (score 91.875 -> 78.75): no note.
+    assert not points_unchanged_but_ratios_moved(
+        run_scenario(f, ScenarioInputs(ebit_change_pct=-0.2)))
+    # No shock: nothing moved, no note.
+    assert not points_unchanged_but_ratios_moved(run_scenario(f, ScenarioInputs()))
