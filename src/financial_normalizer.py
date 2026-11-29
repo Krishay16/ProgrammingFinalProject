@@ -37,6 +37,11 @@ Selection policy (summary)
    when ``CashAndCashEquivalentsAtCarryingValue`` is missing (with a warning per such period:
    restricted cash may not be available to repay debt, so liquidity may be overstated). A
    warning is added if the tags/methods used differ between periods.
+   Capex gap filler: ``PaymentsToAcquireProductiveAssets`` when
+   ``PaymentsToAcquirePropertyPlantAndEquipment`` is missing (note on the value).
+   Guarded long-term debt gap filler (last resort, after the subtraction above): ``LongTermDebt``
+   used as the NON-CURRENT part, only if LongTermDebt + DebtCurrent is within 1% of
+   DebtInstrumentCarryingAmount for that period; otherwise None. Marked DERIVED / UNVERIFIED.
    Short-term debt derived from components: if not all of LongTermDebtCurrent,
    CommercialPaper and ShortTermBorrowings are reported for a period, the note lists the
    missing ones, and ONE warning lists every affected period and its missing components
@@ -118,7 +123,8 @@ TAG_MAP: dict[str, list[str]] = {
     "short_term_debt": ["DebtCurrent"],
     "long_term_debt": ["LongTermDebtNoncurrent"],
     "operating_cash_flow": ["NetCashProvidedByUsedInOperatingActivities"],
-    "capex": ["PaymentsToAcquirePropertyPlantAndEquipment"],
+    "capex": ["PaymentsToAcquirePropertyPlantAndEquipment",
+              "PaymentsToAcquireProductiveAssets"],
     "investing_cash_flow": ["NetCashProvidedByUsedInInvestingActivities"],
     "financing_cash_flow": ["NetCashProvidedByUsedInFinancingActivities"],
 }
@@ -131,6 +137,13 @@ LIABILITIES_AND_EQUITY = "LiabilitiesAndStockholdersEquity"
 EQUITY_INCL_NCI = "StockholdersEquityIncludingPortionAttributableToNoncontrollingInterest"
 EQUITY_PARENT = "StockholdersEquity"
 RESTRICTED_CASH_TAG = "CashCashEquivalentsRestrictedCashAndRestrictedCashEquivalents"
+CAPEX_PRIMARY_TAG = "PaymentsToAcquirePropertyPlantAndEquipment"
+CAPEX_FALLBACK_TAG = "PaymentsToAcquireProductiveAssets"
+DEBT_CURRENT_TAG = "DebtCurrent"
+DEBT_CARRYING_AMOUNT = "DebtInstrumentCarryingAmount"
+#: Max relative gap between LongTermDebt + DebtCurrent and DebtInstrumentCarryingAmount for the
+#: guarded long-term debt fallback.
+LTD_GUARD_TOLERANCE = 0.01
 
 #: Tags whose facts are durations (income statement / cash flow). Everything else is an instant.
 FLOW_FIELDS = frozenset({
@@ -142,7 +155,8 @@ FLOW_TAGS = frozenset(t for f in FLOW_FIELDS for t in TAG_MAP[f])
 INSTANT_TAGS = frozenset(
     {t for f, tags in TAG_MAP.items() if f not in FLOW_FIELDS for t in tags}
     | set(SHORT_TERM_DEBT_COMPONENTS)
-    | {LONG_TERM_DEBT_TOTAL, LIABILITIES_AND_EQUITY, EQUITY_INCL_NCI, EQUITY_PARENT}
+    | {LONG_TERM_DEBT_TOTAL, LIABILITIES_AND_EQUITY, EQUITY_INCL_NCI, EQUITY_PARENT,
+       DEBT_CARRYING_AMOUNT}
 )
 ALL_TAGS = FLOW_TAGS | INSTANT_TAGS
 
@@ -188,6 +202,7 @@ class _Resolved:
     filing_date: date
     original_text: Optional[str] = None
     note: Optional[str] = None
+    verification: VerificationStatus = VerificationStatus.SOURCE_STRUCTURED
 
 
 # (tag, end, unit) -> best fact
@@ -412,6 +427,34 @@ def _long_term_debt_from_total(ctx: _PeriodCtx) -> Optional[_Resolved]:
                     "LongTermDebt minus LongTermDebtCurrent.")
 
 
+def _long_term_debt_guarded(ctx: _PeriodCtx) -> Optional[_Resolved]:
+    """LongTermDebt as the NON-CURRENT part, only if a cross-check confirms that meaning.
+
+    Officially LongTermDebt INCLUDES current maturities, but some filers (e.g. Tesla) use it
+    for the non-current part only. It is accepted only if LongTermDebt + DebtCurrent is within
+    LTD_GUARD_TOLERANCE of DebtInstrumentCarryingAmount (total debt). Missing inputs or a failed
+    check -> None (never guessed). Marked DERIVED and UNVERIFIED.
+    """
+    ltd, cur = ctx.get(LONG_TERM_DEBT_TOTAL), ctx.get(DEBT_CURRENT_TAG)
+    carrying = ctx.get(DEBT_CARRYING_AMOUNT)
+    if ltd is None or cur is None or carrying is None or carrying.val <= 0:
+        return None
+    gap = abs(ltd.val + cur.val - carrying.val) / carrying.val
+    if gap > LTD_GUARD_TOLERANCE:
+        return None
+    res = _derived(ltd.val, [ltd, cur, carrying], LONG_TERM_DEBT_TOTAL,
+                   "Derived (unverified): LongTermDebtNoncurrent and LongTermDebtCurrent not "
+                   "reported, so LongTermDebt is used as the non-current part. Cross-check: "
+                   f"LongTermDebt + DebtCurrent = {_raw_text(ltd.val + cur.val)} vs "
+                   f"DebtInstrumentCarryingAmount = {_raw_text(carrying.val)} "
+                   f"({gap:.2%} apart, within {LTD_GUARD_TOLERANCE:.0%}), which indicates "
+                   "LongTermDebt excludes current maturities here. Please check against the "
+                   "10-K balance sheet.")
+    return _Resolved(value=res.value, tag=res.tag, origin=res.origin, location=res.location,
+                     filing_date=res.filing_date, note=res.note,
+                     verification=VerificationStatus.UNVERIFIED)
+
+
 def _total_liabilities_from_balance(ctx: _PeriodCtx) -> Optional[_Resolved]:
     """LiabilitiesAndStockholdersEquity - equity (equity INCLUDING NCI preferred)."""
     total = ctx.get(LIABILITIES_AND_EQUITY)
@@ -443,6 +486,12 @@ def _candidates_for(field: str) -> list[_Candidate]:
                           note="Includes restricted cash and restricted cash equivalents "
                                "(CashAndCashEquivalentsAtCarryingValue not reported for this "
                                "period).")]
+    if field == "capex":
+        return [_reported(CAPEX_PRIMARY_TAG),
+                _reported(CAPEX_FALLBACK_TAG, gap_filler=True,
+                          note=f"{CAPEX_PRIMARY_TAG} not reported for this period; used "
+                               f"{CAPEX_FALLBACK_TAG} (10-K line usually 'Purchases of "
+                               "property and equipment').")]
     candidates = [_reported(tag) for tag in TAG_MAP.get(field, [])]
     if field == "short_term_debt":
         candidates.append(_Candidate("short-term debt components",
@@ -450,6 +499,8 @@ def _candidates_for(field: str) -> list[_Candidate]:
     elif field == "long_term_debt":
         candidates.append(_Candidate("LongTermDebt - LongTermDebtCurrent",
                                      _long_term_debt_from_total, gap_filler=True))
+        candidates.append(_Candidate("LongTermDebt (guarded by DebtInstrumentCarryingAmount)",
+                                     _long_term_debt_guarded, gap_filler=True))
     elif field == "total_liabilities":
         candidates.append(_Candidate("LiabilitiesAndStockholdersEquity - equity",
                                      _total_liabilities_from_balance, gap_filler=True))
@@ -487,7 +538,8 @@ def _apply_sign_convention(field: str, res: _Resolved) -> _Resolved:
     note = f"{res.note} {flip}" if res.note else flip
     return _Resolved(value=abs(res.value), tag=res.tag, origin=res.origin,
                      location=res.location, filing_date=res.filing_date,
-                     original_text=res.original_text, note=note)
+                     original_text=res.original_text, note=note,
+                     verification=res.verification)
 
 
 def _to_financial_value(res: Optional[_Resolved], source_ref: str) -> FinancialValue:
@@ -497,7 +549,7 @@ def _to_financial_value(res: Optional[_Resolved], source_ref: str) -> FinancialV
     return FinancialValue(value=res.value, provenance=Provenance(
         source_type=SourceType.SEC_EDGAR, source_ref=source_ref, location=res.location,
         original_text=res.original_text, tag=res.tag, origin=res.origin,
-        verification=VerificationStatus.SOURCE_STRUCTURED, filing_date=res.filing_date,
+        verification=res.verification, filing_date=res.filing_date,
         note=res.note))
 
 
