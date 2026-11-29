@@ -43,121 +43,41 @@ The team uses a shared data contract, one branch and pull request per prompt, fi
 - **Reviews:** for PR #21, the new test's expected values were checked by hand against the scoring bands (debt/equity 0.593 to 0.599 and net debt/EBITDA 0.944 to 0.962 stay inside their bands). For PR #22, we checked that no teammate's section was lost. I read each review before approving it.
 - **Not verified:** PR #1 was tested with Streamlit's headless test tool, not in a browser. Krishay did the browser check in his review.
 
-## Person 2: Asgeir (Public Data and PR Reviews)
+## Person 2: Asgeir (public data and PR reviews)
 
-### Tools used
+**1. Tools and what I used them for**
+- **Claude Code (in the repository):** wrote the code, tests and docs for prompts 2.1–2.4: SEC client (PR #14), company search and normaliser (PR #15), Search page (PR #16) and reconciliation (PR #17). It also wrote the capex and long-term debt fallbacks in PR #20, and ran `pytest`. It restructured this section into the team's four headings, using the earlier version (consolidated by Samy from my notes) and my PR descriptions.
+- **Claude (claude.ai chat):** checked each prompt for gaps before implementation, reviewed Claude Code's plans and reports, helped me review Krishay's PRs (#6, #8, #10) and formatted the reconciliation figures I had read from the 10-Ks into CSV rows.
 
-- **Claude Code:** Used within the repository to write code, tests and documentation for prompts 2.1–2.4, and to execute automated tests.
-- **Claude (chat):** Used separately to:
-  - Review each prompt and identify gaps before implementation.
-  - Review Claude Code's plans and development reports.
-  - Assist with reviewing Person 4's pull requests (#6, #8 and #10).
-  - Format manually collected reconciliation figures into CSV rows.
+**2. Workflow**
+- **Plan first:** for each prompt, Claude Code wrote a plan. I reviewed it with Claude chat as a second check and asked for changes before any code was written. The main changes:
+  - *2.1 SEC client:* an empty company-facts response is "no data", not "malformed". A 404 must not claim the company does not exist. One rate limiter is shared by all clients, because Streamlit creates new instances on each rerun. The required headers go on every request, and the contact email must contain "@".
+  - *2.2 Normaliser:* one XBRL tag per field across all years. Otherwise Microsoft's interest expense would have switched tags between FY2024 and FY2025. Microsoft's D&A stays empty rather than being filled with depreciation alone, which would understate EBITDA. A committed script builds the real-data fixtures, so they are not typed by hand.
+  - *2.3 Search page:* an SEC outage is reported as an outage, not as "company not found". The user must confirm the company even when there is only one result. Old results are cleared on a new search, Analyze checks the CIK first, and unexpected errors are logged in full.
+  - *2.4 Reconciliation:* reuse Person 3's `parse_number` and Person 1's `Units` instead of a new parser. Never overwrite the hand-typed figures, and never invent explanations for mismatches.
+- **After implementation:** I ran the tests myself, checked results against the filings, made the commits and opened the PRs.
+- **PR #20 (capex and long-term debt fallbacks):** Krishay found that only Microsoft scored when he tested real companies, and traced it to missing XBRL tags. Claude Code added two last-resort fallbacks. For capex, it uses `PaymentsToAcquireProductiveAssets`, year by year, where the usual capex tag is missing (Amazon). For long-term debt, it uses `LongTermDebt` only when `LongTermDebtNoncurrent` is missing and the total agrees within 1% with `DebtInstrumentCarryingAmount` (Tesla). Those values are marked DERIVED / UNVERIFIED. I did not map Nike's EBIT and interest or Apple's interest expense, because they would be approximations. The PR added 8 tests.
+- **Reviews:** with Claude chat's help, I reviewed Krishay's PRs #6, #8 and #10. I ran `pytest` on each branch, checked them against the prompts and the shared contract, and clicked through the scenario page. On #10 I requested two changes, and Krishay fixed both. First, stressed values kept their SEC provenance, so a stressed figure still claimed to be a verified SEC fact. Second, `stack=False` needs Streamlit ≥ 1.37.
 
-### How the AI was used
+**3. Where the AI was wrong or misleading, and how I caught it**
+- **Incomplete plans:** each first plan from Claude Code had the gaps listed under 2.1–2.4 above. I caught them in plan review, before any code was written.
+- **Wrong Python environment:** the first virtual environment used Python 3.9, so pip installed older library versions. Claude Code's report showed this, and I rebuilt the environment with Python 3.12.4.
+- **Wrong Python version assumed:** Claude chat inferred Python 3.13 from warning messages. Claude Code's report confirmed 3.12.4, and I corrected the affected PR descriptions.
+- **Wrong SEC company name:** Claude chat predicted Microsoft's registered name as "MICROSOFT CORPORATION". The live SEC response was "MICROSOFT CORP".
+- **A false bug report in review:** while reviewing Krishay's PRs, Claude chat called the zero-debt and missing-interest behaviour a bug. I checked his original prompts, and the code followed the specification. I raised it as a team discussion point instead of a bug.
+- **Caught by the AI itself:** during its live run for 2.3, Claude Code found and fixed a misleading "filing date" column label and a duplicated financial-institution warning.
+- **My error caught by AI:** during the reconciliation, I gave Apple's FY2025 revenue for a row that needed FY2025 net income. Claude chat caught the mismatch before it went into the file.
 
-For each prompt, Claude Code first produced an implementation plan. Asgeir reviewed the plan with assistance from Claude chat and requested changes before any code was written.
-
-After implementation, Asgeir independently ran the tests, checked results against real financial sources, created commits and opened pull requests himself.
-
-### Corrections required before implementation
-
-#### 2.1 SEC Client
-
-- An empty company facts response must be classified as "no data" rather than "malformed".
-- HTTP 404 error messages must not incorrectly claim that the company does not exist.
-- Rate limiting must be shared across all clients because Streamlit creates new instances on each rerun.
-- Required HTTP headers must be included in every request.
-- The contact email must be validated for the presence of an "@" character.
-
-#### 2.2 Financial Data Normalizer
-
-- A consistent XBRL tag must be used for each financial field across reporting years. Otherwise, Microsoft's interest expense would have switched tags between FY2024 and FY2025.
-- Microsoft's depreciation and amortisation (D&A) must remain empty rather than being populated using depreciation alone, which would underestimate EBITDA.
-- A committed script must generate the real financial fixtures to demonstrate that the figures were not manually fabricated.
-
-#### 2.3 Company Search Page
-
-- SEC service outages must be explicitly reported as outages rather than incorrectly displaying "company not found".
-- Company confirmation is required even when only one search result is returned.
-- Previous results must be cleared when a new search is initiated.
-- The Analyze action must validate the CIK first.
-- Unexpected errors must be logged in full.
-
-#### 2.4 Financial Reconciliation
-
-- Reuse Person 3's parse_number function and Person 1's Units model rather than introducing a separate parser.
-- Never overwrite manually entered financial figures.
-- Never invent explanations for discrepancies between financial sources.
-
-### Personal verification by Asgeir
-
-#### Automated testing
-
-Asgeir independently ran pytest on every development branch.
-
-| Development stage | Tests passed |
-|---|---:|
-| 2.1 SEC Client | 246 |
-| 2.2 Financial Data Normalizer | 349 |
-| 2.3 Company Search Page | 440 |
-| 2.4 Financial Reconciliation | 499 |
-
-#### Live SEC verification
-
-- Live SEC tests passed.
-- Microsoft's company facts were successfully retrieved from the SEC and subsequently served from the cache.
-- Normalized Microsoft financial figures for FY2024–FY2026 were checked against Microsoft's official 10-K filings. All checked figures matched.
-
-#### Application verification
-
-Asgeir manually tested the Search page in a web browser, including a simulated connectivity outage by disabling Wi-Fi.
-
-#### Financial reconciliation
-
-Asgeir independently read 20 financial figures from the official Microsoft and Apple 10-K filings, covering FY2026 and one FY2025 comparative figure for each company.
-
-- Figures checked: 20.
-- Matching figures: 20.
-- Reconciliation success rate: 100% (20/20).
-- No AI-generated financial numbers were used.
-
-Claude chat was used only to format the manually collected figures into CSV rows.
-
-### AI mistakes and how they were caught
-
-1. **Incomplete implementation plans:** Claude Code's initial plans contained the gaps described in tasks 2.1–2.4. These were identified and corrected during human plan review before implementation.
-
-2. **Incorrect Python environment:** The initial virtual environment used Python 3.9, resulting in pip installing older library versions. Claude Code's development report revealed the issue. Asgeir rebuilt the virtual environment using Python 3.12.4.
-
-3. **Incorrect Python version assumption:** Claude chat incorrectly inferred that Python 3.13 was being used based on warning messages. Claude Code's report confirmed Python 3.12.4, and Asgeir corrected the affected pull request descriptions.
-
-4. **Incorrect SEC company name prediction:** Claude chat predicted Microsoft's registered SEC name as "MICROSOFT CORPORATION". The live SEC request returned "MICROSOFT CORP".
-
-5. **Incorrect identification of a financial engine bug:** During the review of Person 4's pull requests, Claude chat initially classified the zero-debt and missing-interest behaviour as a bug. After checking Person 4's original prompts, Asgeir established that the implementation followed the specification. The issue was therefore raised as a team discussion point rather than reported as a confirmed bug.
-
-6. **Misleading interface labels and duplicated warnings:** During its live run for task 2.3, Claude Code identified and corrected a misleading "filing date" column label and a duplicated financial-institution warning.
-
-### Human error caught by AI
-
-During manual financial reconciliation, Asgeir accidentally supplied Apple's FY2025 revenue for a row requiring FY2025 net income.
-
-Claude chat detected the mismatch before the figure was entered into the reconciliation file.
-
-This demonstrates the use of AI as an additional verification mechanism, rather than as a source of financial figures.
-
-### Limitations and unresolved issues
-
-- **Apple interest expense:** Apple's SEC data does not contain interest expense under the current data extraction approach. Consequently, Apple's credit score is classified as "Insufficient Data" under the current scoring rules. This issue was raised with Persons 4 and 1.
-- **SEC rate-limit detection:** HTTP 403 rate-limit detection was tested using example response wording rather than a captured real SEC blocking response.
-
-These limitations were explicitly reported rather than hidden or resolved using invented financial data.
-
-### Human oversight and responsibility
-
-Asgeir reviewed AI-generated plans before implementation, independently executed tests, checked financial figures against official SEC filings, reviewed teammates' pull requests, and personally created commits and opened pull requests.
-
-The information in this section was supplied by Asgeir and consolidated into AI-USAGE.md by Samy.
+**4. What I verified myself, and how**
+- **Tests:** I ran `pytest` on every branch for 2.1–2.4: 246 passed (2.1), 349 (2.2), 440 (2.3), 499 (2.4), and 838 on #17 after merging `main`. For PR #20, Claude Code ran the suite: 846 passed.
+- **Live SEC data:** the live SEC tests passed. Microsoft's company facts were fetched from the SEC and then served from the cache. I checked the normalised Microsoft figures for FY2024–FY2026 against its 10-K filings, and all of them matched.
+- **Reconciliation (PR #17):** I read 20 figures from the latest Microsoft and Apple 10-Ks: nine FY2026 fields per company, plus the FY2025 net income comparative. I typed them myself, and all 20 match the app within half a reporting unit (20/20). No AI-generated numbers were used. Claude chat only formatted my figures into CSV rows.
+- **Fixes from peer review:** Chiara's review of #17 found two problems. The Apple capex row had an empty copy of itself stuck on the same line, and the line labels were still placeholders. I fixed the row and typed the real 10-K line labels. I also made the script report rows with the wrong number of cells as INPUT ERROR, and that check then caught an unquoted comma I had typed in "property, plant and equipment". After merging `main` and re-fetching, it was still 20/20, and none of the 120 app values had changed.
+- **PR #20:** Claude Code's checks compared the old and new normaliser and found no changes for Microsoft or Apple, and `reconcile.py --compare` still gave 20/20. Scores: Amazon 77.5, Tesla 86.25, Microsoft 90.0 (unchanged). Apple and Nike are still Insufficient Data. Krishay confirmed these results in his review. The reconciliation fetch mode, `build_sec_fixtures.py` and the live tests were not run for this PR.
+- **App:** I tested the Search page in a browser, including a simulated outage with Wi-Fi turned off.
+- **Not verified and known limits:**
+  - Apple's SEC data has no interest expense under our tag mapping, so Apple shows "Insufficient Data". I raised this with Persons 4 and 1.
+  - The HTTP 403 rate-limit detection was tested with example wording, not a captured real SEC block.
 
 ## Person 3: Chiara (PDF and manual input)
 
