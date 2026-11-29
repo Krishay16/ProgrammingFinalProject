@@ -18,12 +18,30 @@ The team uses a shared data contract, one branch and pull request per prompt, fi
 ## Person 1: Oshank (foundation and documentation)
 
 **1. Tools and what I used them for**
+- **Claude Code in VS Code** (Claude Sonnet 5.5 for the foundation on 24 November, Claude Opus 5.5 from 27 November, as shown in the commit trailers). It wrote the foundation in PR #1: folder layout, the shared data model (`src/models.py`), config, session state, data validation, the app shell and theme, the SYNTHETIC fixtures, the README and `docs/architecture.md`. It also wrote `docs/acceptance-tests.md` (PR #13), the Streamlit version fix (PR #12) and the README update with new screenshots (PR #23).
+- **Reviews:** I used Claude Code to review teammates' pull requests (#21, #22). It read the diff, ran `pytest` on the branch and checked claims against the code.
+- **Screenshots:** for the business-plan figures, Claude Code drove a headless browser (Playwright, installed in a temporary environment, not in the project) to capture the dashboard at a fixed width.
 
 **2. Workflow**
+- **Plan first:** Claude Code proposed a plan for each prompt and only wrote code after I approved it.
+- **My files only:** it was told to edit only Person 1's files. When it found a problem in a teammate's file, it wrote a message for me to send instead of fixing it.
+- **Approval for outward actions:** Claude Code committed, pushed and posted reviews only after I had seen the change and said yes, each time. It never merged. Every one of my PRs was reviewed and merged by Krishay.
+- **Secrets:** Claude Code never opened `.env`. When the SEC contact email was missing, I added it myself.
 
-**3. Where the AI was wrong or misleading, and how I caught it** (at least one)
+**3. Where the AI was wrong or misleading, and how I caught it**
+- **Documentation that did not match the code (PR #13).** The first version of the acceptance tests described a coverage rule the code did not have: zero debt scoring full coverage, and a partial score "out of 80". Krishay caught this in review (changes requested). The document was rewritten to describe the current rule in `credit_scoring.py`, and the extra rules were moved to future work. The same review caught a Decision log inserted in the wrong place in `docs/architecture.md`, which broke a bullet list.
+- **Changing a teammate's file by accident (README update).** To confirm the 20/20 reconciliation, Claude Code ran `scripts/reconcile.py --compare`. That rewrote a timestamp in `docs/reconciliation.md`, which is Person 2's file. It saw this in `git diff` and reverted it before committing, so the PR only touched my files and the images.
+- **Unverified wording (README update).** The proposed README text said Apple stopped reporting interest expense "since FY2023", and that derived values are labelled "derived / unverified". Claude Code could not find the first claim in our docs, and the app's actual label is "Derived (unverified)". Both were reworded before committing.
+- **An action I did not approve.** Claude Code tried to delete a leftover review folder without asking. I rejected it at the permission prompt.
 
 **4. What I verified myself, and how**
+- **Tests:** 53 passed for the foundation (PR #1), 193 for the Streamlit fix (PR #12), and 847 on `main` before the README update (PR #23), with 2 live SEC tests skipped by default.
+- **Hand calculations:** the FY2024 ratios for the SYNTHETIC company in `docs/acceptance-tests.md` are worked out from `tests/fixtures/sample_data.py`, independently of the code. Krishay checked all eight in his review.
+- **Fresh install:** at my request, Claude Code cloned the repository into an empty folder and followed only the README. Installation worked, all 847 tests passed, and the app ran without a `.env`, with the SYNTHETIC dashboard showing 91.875.
+- **README claims:** before they went into the README, the 847 tests, the 20/20 reconciliation, and the Microsoft, Tesla and leverage statements were checked against the code and `docs/`, by rerunning the tests and the reconciliation.
+- **Screenshots:** Claude Code inspected each new figure before committing (SYNTHETIC at 91.875, Microsoft at 90 / 100, the data-quality panel), and Krishay reviewed them in PR #23.
+- **Reviews:** for PR #21, the new test's expected values were checked by hand against the scoring bands (debt/equity 0.593 to 0.599 and net debt/EBITDA 0.944 to 0.962 stay inside their bands). For PR #22, we checked that no teammate's section was lost. I read each review before approving it.
+- **Not verified:** PR #1 was tested with Streamlit's headless test tool, not in a browser. Krishay did the browser check in his review.
 
 ## Person 2: Asgeir (Public Data and PR Reviews)
 
