@@ -424,3 +424,72 @@ def test_fetch_then_compare_roundtrip(tmp_path):
     # fields absent from the SYNTHETIC facts are APP VALUE MISSING, never compared as 0
     missing = [c for c in comps if c.key[2] == "current_assets"]
     assert missing[0].status is rc.Status.APP_VALUE_MISSING
+
+
+# --------------------------------------------------------------------------- malformed expected rows
+
+SYN_URL = "https://example.invalid/SYNTHETIC.htm"
+
+
+def _raw_expected_csv(path: Path, lines: list[str]) -> Path:
+    path.write_text(",".join(rc.EXPECTED_COLUMNS) + "\n" + "\n".join(lines) + "\n",
+                    encoding="utf-8")
+    return path
+
+
+def test_rows_with_extra_or_missing_cells_are_input_errors(tmp_path):
+    # SYNTHETIC CSV: line 2 good (quoted comma = one cell), line 3 has an empty duplicate row
+    # glued to its end (like the AAPL capex typo), line 4 is missing its last two cells.
+    exp = _raw_expected_csv(tmp_path / "exp.csv", [
+        f'SYNT,2025,revenue,"Income statement, Revenue","245,122",millions,{SYN_URL},',
+        f'SYNT,2025,capex,Cash flow — Capex,"(9,041)",millions,{SYN_URL},'
+        f'SYNT,2025,capex,Cash flow — Capex,,,{SYN_URL},',
+        'SYNT,2025,ebit,Income statement — EBIT,"1,000",millions',
+    ])
+    app = _write(tmp_path / "app.csv", rc.APP_COLUMNS, [
+        app_row(), app_row(field="capex", value="9041000000"),
+        app_row(field="ebit", value="1000000000")])
+    md_path = tmp_path / "out.md"
+    comps = rc.run_compare(app, exp, md_path, now=FIXED_NOW, out=lambda s: None)
+
+    assert [c.status for c in comps] == [rc.Status.MATCH, rc.Status.INPUT_ERROR,
+                                         rc.Status.INPUT_ERROR]
+    glued, short = comps[1], comps[2]
+    # The glued row is NOT silently compared (its first 8 cells would otherwise MATCH).
+    assert glued.app_value is None and glued.difference is None
+    assert "line 3: row has 7 extra cells (missing line break?)" in glued.error
+    # The glued row's ticker lands in the explanation column; the rest are extra cells.
+    assert glued.expected["explanation"] == "SYNT"
+    assert "(missing line break?): ['2025', 'capex', 'Cash flow — Capex', '', ''" in glued.error
+    assert ("line 4: row has 2 cells fewer than the header (missing filing_url, explanation)"
+            in short.error)
+    assert "The header has 8 columns" in short.error
+    md = md_path.read_text(encoding="utf-8")
+    assert md.count("**INPUT ERROR**") == 2
+    assert "Input problem: line 3: row has 7 extra cells (missing line break?)" in md
+    assert "Input problem: line 4: row has 2 cells fewer than the header" in md
+
+
+def test_read_csv_column_check_is_opt_in_and_skips_blank_lines(tmp_path):
+    path = _raw_expected_csv(tmp_path / "exp.csv", [
+        f"SYNT,2025,revenue,x,1,millions,{SYN_URL},", "", "SYNT,2025,ebit,x,1,millions"])
+    checked = rc.read_csv(path, check_columns=True)
+    assert len(checked) == 2                         # blank line skipped
+    assert rc.ROW_ERROR_KEY not in checked[0]
+    assert "missing filing_url, explanation" in checked[1][rc.ROW_ERROR_KEY]
+    assert checked[1]["filing_url"] == ""            # still mapped for display
+    unchecked = rc.read_csv(path)
+    assert all(rc.ROW_ERROR_KEY not in r for r in unchecked)
+
+
+def test_real_expected_csv_has_exactly_the_header_columns():
+    rows = rc.read_csv(rc.EXPECTED_CSV, check_columns=True)
+    assert rows and all(rc.ROW_ERROR_KEY not in r for r in rows)
+
+
+def test_one_extra_cell_is_input_error_singular_message():
+    # SYNTHETIC: a stray trailing comma gives 9 cells.
+    rows = [{**exp_row(printed="245,122"), rc.ROW_ERROR_KEY: "x"}]
+    assert rc.compare(rows, [app_row()])[0].status is rc.Status.INPUT_ERROR
+    msg = rc._row_shape_error(2, rc.EXPECTED_COLUMNS, ["c"] * 9)
+    assert "row has 1 extra cell (missing line break?)" in msg

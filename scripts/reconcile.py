@@ -39,6 +39,9 @@ Comparison rules
       (e.g. +/- 500,000 for MILLIONS). The difference is shown in the filing's units.
     * Statuses, checked in this order: NO APP ROW, APP VALUE MISSING (never treated as 0),
       NOT CHECKED, INPUT ERROR, MATCH / MISMATCH. No difference is computed with a missing value.
+    * A row of the expected CSV with more or fewer cells than the header has columns (e.g. two
+      rows glued together, or a cell dropped) is INPUT ERROR before anything else: extra cells
+      are never ignored and missing cells are never treated as empty.
 """
 from __future__ import annotations
 
@@ -94,6 +97,8 @@ CONFIRM = "[confirm exact line label]"
 _STATEMENTS = {"balance_sheet": "Balance sheet", "income_statement": "Income statement",
                "cash_flow": "Cash flow statement"}
 _UNIT_ALIASES = {"ONES": "UNITS"}
+#: Key added by ``read_csv(check_columns=True)`` to a row whose cell count is wrong.
+ROW_ERROR_KEY = "_row_error"
 
 
 class Status(str, Enum):
@@ -313,12 +318,40 @@ def write_csv(path: Path, columns: list[str], rows: Iterable[dict[str, str]]) ->
         writer.writerows(rows)
 
 
-def read_csv(path: Path) -> list[dict[str, str]]:
+def _row_shape_error(line: int, header: list[str], cells: list[str]) -> str:
+    """Plain-English description of a row whose cell count differs from the header."""
+    extra = len(cells) - len(header)
+    if extra > 0:
+        problem = (f"row has {extra} extra cell{'s' if extra != 1 else ''} (missing line "
+                   f"break?): {cells[len(header):]!r}")
+    else:
+        problem = (f"row has {-extra} cell{'s' if extra != -1 else ''} fewer than the header "
+                   f"(missing {', '.join(header[len(cells):])})")
+    return (f"line {line}: {problem}. The header has {len(header)} columns; fix the row in "
+            "the CSV")
+
+
+def read_csv(path: Path, check_columns: bool = False) -> list[dict[str, str]]:
+    """Rows as {column: text} (blank lines skipped, missing cells -> "").
+
+    With ``check_columns``, a row whose cell count differs from the header gets
+    ``ROW_ERROR_KEY`` set to a description of the problem (``compare`` reports it as
+    INPUT ERROR); its first cells are still mapped to the columns so the row can be shown.
+    """
     if not path.exists():
         raise ReconcileError(f"{path} does not exist.")
     with open(path, newline="", encoding="utf-8") as fh:
-        return [{k: (v or "") for k, v in row.items() if k is not None}
-                for row in csv.DictReader(fh)]
+        reader = csv.reader(fh)
+        header = next(reader, None) or []
+        rows: list[dict[str, str]] = []
+        for cells in reader:
+            if not cells:
+                continue
+            row = {col: (cells[i] if i < len(cells) else "") for i, col in enumerate(header)}
+            if check_columns and len(cells) != len(header):
+                row[ROW_ERROR_KEY] = _row_shape_error(reader.line_num, header, cells)
+            rows.append(row)
+        return rows
 
 
 def fetch_all(tickers: list[str], client: Any) -> list[CompanyFetch]:
@@ -434,11 +467,14 @@ def compare_row(expected: dict[str, str], app: Optional[dict[str, str]]) -> Comp
 
 def compare(expected_rows: list[dict[str, str]],
             app_rows_: list[dict[str, str]]) -> list[Comparison]:
-    """Compare every expected row; a bad or duplicate key gives INPUT ERROR."""
+    """Compare every expected row; a wrong cell count, bad or duplicate key gives INPUT ERROR."""
     app_by_key = {_key(r): r for r in app_rows_}
     seen: set[tuple] = set()
     results = []
     for row in expected_rows:
+        if row.get(ROW_ERROR_KEY):
+            results.append(Comparison(row, None, Status.INPUT_ERROR, error=row[ROW_ERROR_KEY]))
+            continue
         key = _key(row)
         if key[1] is None:
             results.append(Comparison(row, None, Status.INPUT_ERROR,
@@ -567,7 +603,8 @@ def render_markdown(comps: list[Comparison], app_rows_: list[dict[str, str]],
         "absolute values are compared. All other fields are compared with their sign.",
         "- Statuses: MATCH, MISMATCH, NOT CHECKED (no filing value typed yet), "
         "APP VALUE MISSING (the app has no value; never treated as 0), NO APP ROW (no app row "
-        "for that ticker/year/field), INPUT ERROR (filing value or units unreadable).",
+        "for that ticker/year/field), INPUT ERROR (filing value or units unreadable, or the "
+        "expected-CSV row has more or fewer cells than the header).",
         "",
     ]
     tickers: list[str] = []
@@ -586,7 +623,7 @@ def run_compare(app_csv: Path = APP_CSV, expected_csv: Path = EXPECTED_CSV,
                 out: Callable[[str], None] = print) -> list[Comparison]:
     """COMPARE mode: read the two CSVs (no network) and write the markdown report."""
     app = read_csv(app_csv)
-    expected = read_csv(expected_csv)
+    expected = read_csv(expected_csv, check_columns=True)
     compared_at = (now or (lambda: datetime.now(timezone.utc)))().isoformat(timespec="seconds")
     comps = compare(expected, app)
     md_path.parent.mkdir(parents=True, exist_ok=True)
