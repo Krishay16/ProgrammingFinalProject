@@ -54,15 +54,24 @@ pytest -m live      # tests that call the real SEC API (needs network and SEC_CO
 
 No paid data and no scraping. Missing values are always `None`, never `0`.
 
+## Number checks
+
+- **Tests:** 847 automated tests (every ratio, the score, alerts, stress scenario, SEC normaliser, PDF and manual input, report). They run offline on fixtures; the 2 live SEC tests are skipped unless you run `pytest -m live`.
+- **Reconciliation:** 20 values for Microsoft and Apple, typed by hand from their latest 10-K filings, match the app's extracted values within half a reporting unit (20/20). See `docs/reconciliation.md`; re-run offline with `python scripts/reconcile.py --compare`.
+- **Methodology:** every formula, threshold and worked example is in `docs/methodology.md`.
+
 ## Known limitations
 
-*To be completed after integration testing (Prompt 1.3).* Known so far:
-
+- **Public data coverage varies.** Companies tag items differently in their SEC filings. If a required input is not reported under a mapped tag, the score shows "Insufficient Data" instead of guessing (for example, Apple's recent filings have no separate interest expense tag). Use PDF upload or manual entry in that case.
+- **EBITDA** is used if reported, otherwise derived as EBIT + D&A. If D&A is not found (for example Microsoft), net debt/EBITDA is unavailable and leverage is scored on debt/equity only.
+- Some values are **derived**, not reported (for example Tesla's long-term debt, accepted only after a cross-check against total debt). They are marked as derived and unverified, with a note explaining the check.
 - SEC EDGAR covers US filers only; non-US companies need PDF or manual input.
-- Banks, insurers and other financial institutions are not supported by the scoring model.
-- Scanned (image-only) PDFs are not read; there is no OCR in this version.
-- Score thresholds are illustrative design assumptions, not validated banking standards.
-- Pages for Persons 2 to 5 are placeholders until their pull requests are merged.
+- Annual statements only; no currency conversion (the reporting currency is kept).
+- Banks, insurers and other financial institutions are not scored.
+- Scanned (image-only) PDFs are not read; there is no OCR.
+- Score weights and thresholds are illustrative design assumptions, not validated banking standards, and have not been back-tested against defaults.
+- The stress scenario is a mechanical sensitivity on the latest year, not a forecast.
+- The credit commentary is rule-based; the optional LLM path is designed but not enabled.
 
 ## Team workflow
 
