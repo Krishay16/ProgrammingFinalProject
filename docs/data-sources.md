@@ -143,8 +143,12 @@ into our shared `CompanyFinancials` model. These rules decide **which numbers we
       **restricted cash** (`CashCashEquivalentsRestrictedCashAndRestrictedCashEquivalents` when
       `CashAndCashEquivalentsAtCarryingValue` is missing). Each year that uses restricted cash
       gets a warning: restricted cash may not be available to repay debt, so liquidity ratios
-      may be overstated. If years mix a reported tag and a fallback, the usual tag-switch
-      warning is also shown.
+      may be overstated. Two more gap fillers follow the same rule: `PaymentsToAcquireProductiveAssets`
+      for capex when `PaymentsToAcquirePropertyPlantAndEquipment` is missing, and, as a last
+      resort for long-term debt, `LongTermDebt` used as the non-current part only if
+      `LongTermDebt` + `DebtCurrent` is within 1% of `DebtInstrumentCarryingAmount` (marked
+      derived and unverified, blank if the check fails). If years mix a reported tag and a
+      fallback, the usual tag-switch warning is also shown.
     * **Short-term debt from components:** if short-term debt is derived and not all three
       components (`LongTermDebtCurrent`, `CommercialPaper`, `ShortTermBorrowings`) are reported
       for a year, the value's note lists the missing ones, and **one** warning lists every
@@ -189,9 +193,9 @@ into our shared `CompanyFinancials` model. These rules decide **which numbers we
 | Total liabilities | `Liabilities`; for a year without it, **derived** `LiabilitiesAndStockholdersEquity` minus equity including non-controlling interest (or, if that is not reported, minus `StockholdersEquity`, with a note that the result may include non-controlling interest) |
 | Total equity | `StockholdersEquity`, `StockholdersEquityIncludingPortionAttributableToNoncontrollingInterest` |
 | Short-term debt | `DebtCurrent`; for a year without it, **derived** sum of whichever of `LongTermDebtCurrent`, `CommercialPaper`, `ShortTermBorrowings` are reported (blank if none; note and warning list the missing components). Components are never added to `DebtCurrent` (no double counting). Leases and accounts payable are never included. |
-| Long-term debt | `LongTermDebtNoncurrent`; for a year without it, **derived** `LongTermDebt` minus `LongTermDebtCurrent`, only if both are reported |
+| Long-term debt | `LongTermDebtNoncurrent`; for a year without it, **derived** `LongTermDebt` minus `LongTermDebtCurrent`, only if both are reported; otherwise **guarded fallback**: `LongTermDebt` used as the non-current part only if `LongTermDebt` + `DebtCurrent` is within 1% of `DebtInstrumentCarryingAmount` for that year (blank if the check fails or an input is missing; marked derived and **unverified**, note shows the cross-check; e.g. Tesla) |
 | Operating / investing / financing cash flow | `NetCashProvidedByUsedInOperatingActivities` / `...InvestingActivities` / `...FinancingActivities` |
-| Capex (stored positive) | `PaymentsToAcquirePropertyPlantAndEquipment` |
+| Capex (stored positive) | `PaymentsToAcquirePropertyPlantAndEquipment`; per-year gap filler `PaymentsToAcquireProductiveAssets` (10-K line "Purchases of property and equipment", e.g. Amazon), only for a year where the first tag is missing (note on the value) |
 | EBITDA | not taken from the SEC (derived by the engine) |
 
 ### Known limitations
@@ -204,6 +208,11 @@ into our shared `CompanyFinancials` model. These rules decide **which numbers we
   tag for a line item will show that field as missing; the analyst can complete it manually.
 * Derived values (short-term debt from components, long-term debt, total liabilities) depend
   on what the company tags; the note on each value says exactly what was added or subtracted.
+* **The `LongTermDebt` minus `LongTermDebtCurrent` derivation assumes `LongTermDebt` includes
+  current maturities (its official meaning).** A company that, like Tesla, uses `LongTermDebt`
+  for the non-current part only *and* also reports `LongTermDebtCurrent` would get long-term
+  debt understated by its current maturities. None of the companies checked so far is in this
+  case (Tesla does not report `LongTermDebtCurrent`); the value's note shows the subtraction.
 * Interest-expense tags are not perfectly uniform across companies (e.g. total interest
   expense vs non-operating interest expense); the tag used is shown on every value.
 

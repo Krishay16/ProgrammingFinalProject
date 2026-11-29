@@ -579,3 +579,91 @@ def test_currency_change_between_periods_warns_once_no_conversion():
 def test_no_currency_change_warning_when_single_currency(msft):
     assert "Reporting currency changes" not in warnings_text(msft)
     assert "Reporting currency changes" not in warnings_text(synthetic("non_usd"))
+
+
+# 4. Tag fallbacks: capex (PaymentsToAcquireProductiveAssets) and guarded long-term debt
+
+CAPEX_PPE = "PaymentsToAcquirePropertyPlantAndEquipment"
+CAPEX_PRODUCTIVE = "PaymentsToAcquireProductiveAssets"
+
+
+def test_capex_fallback_only_productive_assets_filled_positive():
+    f = normalize_inline({CAPEX_PRODUCTIVE: {2022: 70, 2023: -80, 2024: 90}})
+    assert [p.get("capex") for p in f.periods] == [90, 80, 70]
+    for p in f.periods:
+        prov = p.capex.provenance
+        assert prov.tag == CAPEX_PRODUCTIVE
+        assert prov.origin == ValueOrigin.REPORTED
+        assert prov.verification == VerificationStatus.SOURCE_STRUCTURED
+        assert f"{CAPEX_PPE} not reported" in prov.note
+    assert "sign flipped" in f.period(2023).capex.provenance.note
+    assert f.period(2023).capex.provenance.original_text == "-80"
+    missing_lines = [w for w in f.warnings if "not found in the SEC data" in w]
+    assert all("Capital expenditures" not in w for w in missing_lines)
+
+
+def test_capex_primary_tag_wins_over_fallback():
+    f = normalize_inline({CAPEX_PPE: {2022: 10, 2023: 20, 2024: 30},
+                          CAPEX_PRODUCTIVE: {2022: 11, 2023: 21, 2024: 31}})
+    assert [p.get("capex") for p in f.periods] == [30, 20, 10]
+    assert {p.capex.provenance.tag for p in f.periods} == {CAPEX_PPE}
+    assert all(p.capex.provenance.note is None for p in f.periods)
+
+
+def test_capex_fallback_fills_only_the_missing_year():
+    # Fallback covers all 3 years but must NOT replace the primary tag where it exists.
+    f = normalize_inline({CAPEX_PPE: {2023: 20, 2024: 30},
+                          CAPEX_PRODUCTIVE: {2022: 11, 2023: 21, 2024: 31}})
+    assert {p.fiscal_year: (p.get("capex"), p.capex.provenance.tag) for p in f.periods} == {
+        2024: (30, CAPEX_PPE), 2023: (20, CAPEX_PPE), 2022: (11, CAPEX_PRODUCTIVE)}
+    assert f"FY2024: {CAPEX_PPE}; FY2023: {CAPEX_PPE}; FY2022: {CAPEX_PRODUCTIVE}" \
+        in warnings_text(f)
+
+
+# Tesla-like (non-current-only LongTermDebt): 6584 + 1569 = 8153 vs 8177 (0.29%).
+TSLA_LIKE_DEBT = {"LongTermDebt": {2022: 1029, 2023: 2682, 2024: 6584},
+                  "DebtCurrent": {2022: 1016, 2023: 1975, 2024: 1569},
+                  "DebtInstrumentCarryingAmount": {2022: 2061, 2023: 4683, 2024: 8177}}
+
+
+def test_long_term_debt_guarded_fallback_passes_and_is_derived_unverified():
+    f = normalize_inline(TSLA_LIKE_DEBT)
+    assert [p.get("long_term_debt") for p in f.periods] == [6584, 2682, 1029]
+    prov = f.period(2024).long_term_debt.provenance
+    assert prov.origin == ValueOrigin.DERIVED
+    assert prov.verification == VerificationStatus.UNVERIFIED
+    assert prov.tag == "LongTermDebt"
+    assert "Cross-check" in prov.note
+    assert "LongTermDebt + DebtCurrent = 8153" in prov.note
+    assert "DebtInstrumentCarryingAmount = 8177" in prov.note
+    # Short-term debt keeps its reported value (nothing counted twice).
+    assert f.period(2024).get("short_term_debt") == 1569
+
+
+def test_long_term_debt_guard_fails_left_none():
+    # LongTermDebt here INCLUDES current debt: 1000 + 100 = 1100 vs 1000 -> 10% off.
+    f = normalize_inline({"LongTermDebt": {2022: 1000, 2023: 1000, 2024: 1000},
+                          "DebtCurrent": {2022: 100, 2023: 100, 2024: 100},
+                          "DebtInstrumentCarryingAmount": {2022: 1000, 2023: 1000, 2024: 1000}})
+    for p in f.periods:
+        assert p.get("long_term_debt") is None
+        assert p.long_term_debt.provenance is None
+    assert "FY2024: not found in the SEC data" in warnings_text(f)
+    assert "Long-term debt (non-current)" in warnings_text(f)
+
+
+@pytest.mark.parametrize("dropped", ["DebtCurrent", "DebtInstrumentCarryingAmount"])
+def test_long_term_debt_guard_missing_input_left_none(dropped):
+    tags = {k: v for k, v in TSLA_LIKE_DEBT.items() if k != dropped}
+    f = normalize_inline(tags)
+    assert all(p.get("long_term_debt") is None for p in f.periods)
+
+
+def test_long_term_debt_primary_tag_wins_over_guarded_fallback():
+    f = normalize_inline({**TSLA_LIKE_DEBT,
+                          "LongTermDebtNoncurrent": {2022: 1, 2023: 2, 2024: 3}})
+    assert [p.get("long_term_debt") for p in f.periods] == [3, 2, 1]
+    for p in f.periods:
+        assert p.long_term_debt.provenance.tag == "LongTermDebtNoncurrent"
+        assert p.long_term_debt.provenance.origin == ValueOrigin.REPORTED
+        assert p.long_term_debt.provenance.verification == VerificationStatus.SOURCE_STRUCTURED
