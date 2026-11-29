@@ -1,14 +1,29 @@
 # AI usage and verification
 
+## Team-level summary
+
+- **Tools:** Claude Code (in VS Code) for writing code, tests and docs; Claude (claude.ai) for planning, PR reviews and drafting documents. ChatGPT and Codex (Samy; see his section).
+- **Shared rules for AI output (from our team contract):**
+  - AI never invents financial data, test results or citations.
+  - A missing value is `None`, never 0.
+  - AI may only edit files owned by the member using it.
+  - AI does not commit or push: each member reviews the diff, runs `pytest`, then commits and pushes from their own machine.
+  - Every pull request is reviewed by another member, who pulls the branch, runs the tests and tries the page.
+- **What AI does in the product:** nothing in the numbers. Ratios, score, alerts and stress scenario are deterministic code. The commentary is a rule-based template. An optional LLM path is designed but not enabled, and would require explicit user consent.
+
 ## Team workflow
 
 The team uses a shared data contract, one branch and pull request per prompt, fixture-based tests and review by teammates. Record the exact tool, material prompts, corrections, tests, reconciliations and manual checks actually performed. Reviewed test output and filing reconciliation should be attributed to the person who performed the work.
 
-## Person 1: Name to complete
+## Person 1: Oshank (foundation and documentation)
 
-* Tools and purpose: TODO by Person 1.
-* Prompting, verification and an observed AI error or correction: TODO by Person 1.
-* Personal checks and GitHub contribution: TODO by Person 1.
+**1. Tools and what I used them for**
+
+**2. Workflow**
+
+**3. Where the AI was wrong or misleading, and how I caught it** (at least one)
+
+**4. What I verified myself, and how**
 
 ## Person 2: Asgeir (Public Data and PR Reviews)
 
@@ -126,331 +141,38 @@ Asgeir reviewed AI-generated plans before implementation, independently executed
 
 The information in this section was supplied by Asgeir and consolidated into AI-USAGE.md by Samy.
 
-## Person 3: Name to complete
+## Person 3: Chiara (PDF and manual input)
 
-* Tools and purpose: TODO by Person 3.
-* Prompting, verification and an observed AI error or correction: TODO by Person 3.
-* Personal checks and GitHub contribution: TODO by Person 3.
+**1. Tools and what I used them for**
 
-## \## Person 4: Krishay (Ratios, Scoring, Alerts, Engine and Stress Scenario)
+**2. Workflow**
 
-## 
+**3. Where the AI was wrong or misleading, and how I caught it** (at least one)
 
-## \### Tools used
+**4. What I verified myself, and how**
 
-## 
+## Person 4: Krishay Agarwal (analysis engine)
 
-## \- \*\*Claude Code:\*\* Anthropic, model Claude Opus 5.5, as reported by Krishay, used in VS Code within the local repository on branches `p4/ratios` (4.1), `p4/score-alerts` (4.2) and `p4/scenario-methodology` (4.3). It could read files, edit files and run pytest. It was not allowed to commit or push. Krishay made every commit himself.
+**1. Tools and what I used them for**
+- **Claude Code in VS Code:** wrote my modules and their tests: `financial_calculations.py` (15 ratios), `credit_scoring.py`, `risk_alerts.py`, `engine.py`, `scenario.py`, `ui/scenario_page.py`, `docs/methodology.md`. I also used it to review teammates' pull requests (#13–#20) and to diagnose problems on real SEC data.
+- **Claude (claude.ai):** planned the work, checked Claude Code's plans and reports, drafted review comments and merge descriptions, and drafted the business plan with me.
 
-## \- \*\*Claude (claude.ai chat):\*\* Used separately as a reviewer for setup, reviewing Claude Code's plans before approval, cross-checking hand calculations, drafting PR descriptions and preparing this documentation. Several issues were identified through this independent review and subsequently corrected through Claude Code.
+**2. Workflow**
+- For every task, Claude Code first wrote a plan, and I only said "go" after reading it. It was only allowed to run `pytest`, and never to commit or push.
+- For reviews, I gave Claude Code a review-only prompt with a checklist (contract, file ownership, tests, numbers). It ran pytest on the branch merged with `main` and reported PASS/CONCERN with quoted lines. I read the report and wrote or edited the review comment myself.
+- I used Claude chat as a second check on Claude Code's output, and on my own decisions (e.g. cutting the coverage-rule feature to save time before the deadline).
 
-## 
+**3. Where the AI was wrong or misleading, and how it was caught**
+- **Stressed values labelled as reported data (PR #10).** The first version of the stress scenario kept the original SEC provenance on stressed values, so a stressed figure could look like a reported one. Asgeir caught this in his review. I fixed it: stressed values are now marked DERIVED and UNVERIFIED with no original text, and a new test checks this.
+- **Inaccurate merge description (PR #10).** Claude chat drafted a merge description that left out the interest-expense shock and said the scenario "reruns the engine". In fact it recomputes ratios and the score directly, with no validation or alerts. I asked Claude Code to check every claim against the diff, and it found both errors. I used the corrected text.
+- **Review against the wrong branch (PR #13).** A teammate's AI checked a documentation change against an old, already-merged branch of my code. Running the check again against `main` found that the PR still contained the old text. The fixes had not been pushed yet.
 
-## \### What the AI was used for
-
-## 
-
-## | Task | AI contribution | Krishay's contribution |
-
-## |---|---|---|
-
-## | 4.1 Ratio functions (src/financial\_calculations.py, 105 tests) | Drafted the 15 ratio functions, helpers (safe\_divide, total\_debt\_value, ebitda\_value) and tests. | Reviewed the plan, accepted additional positive-denominator checks, rejected catch-all error handling, requested round-number tests, cross-checked inputs against sample\_data.py, ran pytest and checked git status. |
-
-## | 4.2 Score, alerts and run\_analysis | Drafted SCORING\_CONFIG, compute\_credit\_score, ALERT\_CONFIG, generate\_alerts, run\_analysis, the money formatter and tests. | Reviewed scoring bands, thresholds, severities, key inputs and expected scores before implementation. Defined negative-equity and boundary rules, corrected leverage treatment for EBITDA <= 0, answered four design questions, requested compact money formatting and compared results from both SYNTHETIC fixtures with hand calculations. |
-
-## | 4.3 Stress scenario (src/scenario.py, src/ui/scenario\_page.py, tests/test\_scenario.py, docs/methodology.md) | Drafted the code, tests and methodology document. | Reviewed and corrected the implementation plan, checked expected results, ran tests in .venv and manually verified the application page. |
-
-## 
-
-## \### How the AI output was controlled
-
-## 
-
-## \- \*\*Plan before code:\*\* For every prompt, the AI read the shared contract and existing code before presenting a plan. Implementation only started after Krishay's approval. From 4.2 onwards, the plan included factor-by-factor arithmetic for the expected SYNTHETIC score: 91.875 in the base case and 78.75 under an EBIT reduction of 20%. Both matched independent hand calculations.
-
-## \- \*\*Hand-calculated tests:\*\* Expected values were documented as arithmetic alongside assertions, for example 500 / 250 = 2.0 and debt/equity increasing from 3,200 / 5,400 to 4,160 / 5,400 under a 30% debt increase.
-
-## \- \*\*No invented documentation values:\*\* Thresholds and examples in docs/methodology.md were derived from the code and actual engine runs on SYNTHETIC fixtures.
-
-## \- \*\*Scope control:\*\* The AI could only modify Person 4's assigned files. During 4.3, the previously implemented ratios, scoring, alerts and engine modules were protected. Git status was checked before every commit.
-
-## \- \*\*Real test results only:\*\* The AI was required to report actual pytest output. Krishay independently reran the tests after each prompt.
-
-## 
-
-## \### AI errors and corrections: Tasks 4.1 and 4.2
-
-## 
-
-## \#### Caught by automated tests
-
-## 
-
-## 1\. \*\*Incorrect expected error message (4.1):\*\* Claude wrote a test expecting the wrong error message for the incomplete SYNTHETIC fixture. Pytest detected the issue. The test was corrected to check the exact message, without modifying the application code.
-
-## 
-
-## \#### Caught by human review before implementation
-
-## 
-
-## 2\. \*\*Catch-all error handling (4.1):\*\* Claude proposed an exception handler that could turn programming bugs into silent undefined ratio results. This was rejected because programming errors must cause tests to fail.
-
-## 
-
-## 3\. \*\*Incorrect leverage scoring (4.2):\*\* The proposed rule would have allowed a company with debt and negative EBITDA to obtain full leverage points from debt/equity alone. The rule was corrected so that the affected half scores zero, with a dedicated test.
-
-## 
-
-## \#### Caught by human review after implementation
-
-## 
-
-## 4\. \*\*Unapproved equity threshold change (4.2):\*\* Claude changed the equity alert threshold from equity < 0 to equity <= 0 without prior approval. It disclosed the change in its report. Krishay accepted the modification after reviewing the rationale, since zero equity would otherwise prevent other leverage alerts from firing.
-
-## 
-
-## \#### Caught by AI self-review and verified by Krishay
-
-## 
-
-## 5\. \*\*Incorrect capitalisation (4.2):\*\* The first draft displayed "Net debt / ebitda". This was corrected using a fixed list of financial ratio labels.
-
-## 
-
-## 6\. \*\*Money formatting and unused code (4.2):\*\* Amounts just below one billion were displayed as "1000.0m USD", and an unused code branch remained. Both issues were corrected. The formatter now rounds before selecting the unit, and a test was added.
-
-## 
-
-## \#### Process controls
-
-## 
-
-## 7\. \*\*Unauthorised command (4.2):\*\* Claude attempted to run a command outside the agreed "only pytest" restriction. The permission prompt blocked the command.
-
-## 
-
-## \#### Requested improvement (not an AI error)
-
-## 
-
-## \- In commit a1cbc02, Krishay requested that score explanations display compact financial amounts with currency, such as "-500.0m USD" instead of "-500,000,000". The underlying stored values remained unchanged.
-
-## 
-
-## \### AI errors and corrections: Task 4.3
-
-## 
-
-## 1\. \*\*Specification creep:\*\* Claude proposed adding a redundant fiscal\_year field to ScenarioResult. This was rejected because the page can access stressed\_period.fiscal\_year.
-
-## 
-
-## 2\. \*\*Overly broad error handling:\*\* Claude proposed wrapping the entire Stress Scenario page in exception handling. Krishay required explicit handling of known cases, including missing data, missing periods and insufficient scores, with at most one try/except displaying the actual error.
-
-## 
-
-## 3\. \*\*Missing financial limitation:\*\* Claude did not identify that reducing revenue while keeping EBIT unchanged mechanically increases the operating margin. In the SYNTHETIC example, 1,350 / 8,100 = 16.7%, compared with the original 15.0%. This limitation was documented in the methodology, displayed on the page and covered by a test.
-
-## 
-
-## 4\. \*\*Streamlit slider bug:\*\* The initial implementation assigned slider values in two different ways, generating a potential Streamlit warning. Claude identified and corrected the issue before testing.
-
-## 
-
-## 5\. \*\*Inconsistent message wording:\*\* Missing-value messages used code field names such as "Short term debt". Claude flagged the wording, and Krishay requested the use of the shared FIELD\_LABELS.
-
-## 
-
-## 6\. \*\*Incorrect Python environment:\*\* Claude executed the test suite using system Anaconda Python instead of the project's .venv. Krishay identified the issue through the anaconda3 paths in the warning output. Tests were rerun in the correct environment using pytest 9.2.0, with 358 tests passing.
-
-## 
-
-## 7\. \*\*Commands beyond the agreed scope:\*\* Claude executed additional read-only commands, including file reads and a script displaying engine results. Each command was individually approved by Krishay through the permission prompt.
-
-## 
-
-## \### Personal verification by Krishay
-
-## 
-
-## \#### Automated testing
-
-## 
-
-## | Development stage | Tests passed |
-
-## |---|---:|
-
-## | 4.1 Ratio functions | 158 |
-
-## | 4.2 Scoring and alerts | 334 |
-
-## | 4.3 Stress scenario | 358 |
-
-## 
-
-## The final test run was performed in the project virtual environment using `python -m pytest` and pytest 9.2.0: 358 passed, 0 failed.
-
-## 
-
-## Before every commit, Krishay checked git status to confirm that only his assigned files had been modified.
-
-## 
-
-## \#### Financial ratio verification (4.1)
-
-## 
-
-## The FY2024 input values used in the tests were cross-checked against tests/fixtures/sample\_data.py. All values matched.
-
-## 
-
-## \#### Credit scoring verification (4.2)
-
-## 
-
-## Krishay ran run\_analysis on both SYNTHETIC fixtures:
-
-## 
-
-## \- \*\*Healthy company:\*\* Score of 91.875, classified as "Lower Indicative Financial Risk". The factor breakdown was 15 / 21.875 / 20 / 20 / 15, matching the independent hand calculation.
-
-## \- \*\*Incomplete company:\*\* Insufficient data, with partial factors of 5 / 0 / 10 / None / None. Alerts were generated for liquidity (medium severity), negative equity (high severity) and data quality (high severity).
-
-## 
-
-## \#### Application verification (4.2)
-
-## 
-
-## Krishay ran `streamlit run app.py` and verified that every page opened without crashing.
-
-## 
-
-## \#### Stress Scenario verification (4.3)
-
-## 
-
-## The SYNTHETIC demo company was loaded and the following results were manually verified:
-
-## 
-
-## | Scenario | Credit score |
-
-## |---|---:|
-
-## | Base case | 91.875 |
-
-## | No shock | 91.875 |
-
-## | EBIT -20% | 78.75 |
-
-## | Revenue -10% and EBIT -25% | 78.75 |
-
-## | Debt +30% | 88.75 |
-
-## | Reset | 91.875 |
-
-## 
-
-## Additional checks:
-
-## 
-
-## \- The SCENARIO\_LABEL banner was displayed.
-
-## \- Scenario assumptions and the disclaimer were visible.
-
-## \- Without a loaded company, the page displayed "No confirmed financial data" and a "Go to Search" button.
-
-## 
-
-## \#### Verification limitations
-
-## 
-
-## Person 4 did not test the engine using real SEC or PDF financial data. Verification was limited to SYNTHETIC fixtures.
-
-## 
-
-## \### Limits and responsibility
-
-## 
-
-## The AI generated most of the code text. Krishay specified the design, reviewed every implementation plan, checked the financial logic, independently verified expected results and made the final implementation decisions. He remains responsible for the resulting work.
-
-## 
-
-## The information in this section was supplied by Krishay and consolidated into AI-USAGE.md by Samy.
-
-## 
-
-## 
-
-## Claude Code was used to assist with the development of the financial ratio engine, credit scoring, risk alerts, stress scenarios and associated unit tests.
-
-## 
-
-## \### Errors caught by automated tests
-
-## 
-
-## \- (4.1) Claude wrote a test expecting the wrong error message for the incomplete SYNTHETIC fixture. Pytest detected the issue. The test was corrected to check the exact error message without changing the application code.
-
-## 
-
-## \### Errors caught by human review before implementation
-
-## 
-
-## \- (4.1) Claude proposed a catch-all exception handler for ratio calculations that could silently hide programming bugs. This approach was rejected to ensure that coding errors cause tests to fail.
-
-## \- (4.2) Claude proposed a leverage scoring rule that could award full leverage points to a company with debt and negative EBITDA. The rule was corrected so that the affected component scores zero, and a dedicated test was added.
-
-## \- (4.3) Claude proposed blanket exception handling around the entire Stress Scenario page. This was restricted to a single try/except around run\_scenario, displaying the actual error.
-
-## \- (4.3) Claude failed to identify that independent revenue and EBIT shocks could mechanically increase operating margins when revenue decreases. In the SYNTHETIC example, the margin increases from 15.0% to 16.7%. This limitation was documented on the page and in methodology.md, and covered by a test.
-
-## 
-
-## \### Errors caught by human review after implementation
-
-## 
-
-## \- (4.3) Claude Code executed the test suite using the system Anaconda Python instead of the project's virtual environment (.venv). The issue was identified through the warning paths. Tests were rerun in the correct environment, with 358 tests passing.
-
-## \- (4.2) Claude changed an approved equity alert threshold from equity < 0 to equity <= 0 without prior approval. The change was disclosed and subsequently accepted by Krishay after reviewing its financial rationale.
-
-## 
-
-## \### Errors caught by AI self-review and verified by Krishay
-
-## 
-
-## \- (4.2) Incorrect capitalisation of EBITDA in ratio labels was corrected using a fixed list of display names.
-
-## \- (4.2) The financial formatter displayed amounts just below one billion as "1000.0m USD". The formatting logic was corrected to round before selecting the unit, and a test was added.
-
-## \- (4.3) Streamlit sliders were assigned values through both fixed defaults and preset buttons, potentially generating warnings. This was corrected before testing.
-
-## \- (4.3) An inconsistent short-term debt warning was corrected to use the application's standard financial field labels.
-
-## 
-
-## \### Process controls
-
-## 
-
-## \- (4.2) Claude attempted to execute a command outside the agreed "only pytest" restriction. The permission prompt prevented the unauthorised execution.
-
-## 
-
-## \### Human oversight and verification
-
-## 
-
-## Krishay reviewed AI-generated implementation plans, challenged financial assumptions, verified generated code, reviewed exceptions and tested edge cases. According to his development report, 358 tests passed in the project's correct virtual environment.
+**4. What I verified myself, and how**
+- **Tests:** full suite passes on `main` (847 passed, 0 failed; 2 live tests skipped by default).
+- **Hand checks:** I worked out the SYNTHETIC score by hand (91.875 = 15 + 21.875 + 20 + 20 + 15) and the three stress presets (78.75 / 78.75 / 88.75). They match the tests and `docs/methodology.md`.
+- **Real data end to end:** I searched Microsoft, Tesla, Amazon, Apple, Nike and others in the app. When only Microsoft scored, I had Claude Code diagnose why. The cause was missing XBRL tags, not my scoring. That led to Asgeir's tag fixes in PR #20 (Amazon 77.5, Tesla 86.25, Microsoft unchanged at 90.0).
+- **Stress scenario on real data:** when the bars did not move for Microsoft, I had the scenario tested on 16 cases. It was working as designed: strong companies stay inside a scoring band. I confirmed the bars move for AT&T and Carnival, and added a caption explaining this (PR reviewed by Oshank).
+- **Reconciliation:** I spot-checked one value myself: Microsoft's FY2026 capex in the 10-K ("Additions to property and equipment", USD 115,948 million) matches the reconciliation file and the app.
 
 ## Person 5: Samy Hatmi
 
