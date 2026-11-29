@@ -132,6 +132,21 @@ def _scores(result: ScenarioResult) -> None:
         st.info(result.stressed_score.explanation)
 
 
+NO_THRESHOLD_CROSSED_NOTE = ("Ratios moved, but none crossed a scoring threshold, so factor "
+                             "points are unchanged. The score uses bands; see Methodology.")
+
+
+def points_unchanged_but_ratios_moved(result: ScenarioResult) -> bool:
+    """True when at least one ratio value changed but every factor's points are the same."""
+    base_pts = [fs.points for fs in result.base_score.factors]
+    new_pts = [fs.points for fs in result.stressed_score.factors]
+    ratios_moved = any(
+        (result.base[k].value if k in result.base else None)
+        != (result.stressed[k].value if k in result.stressed else None)
+        for k in result.base.keys() | result.stressed.keys())
+    return ratios_moved and base_pts == new_pts
+
+
 def _factor_chart(result: ScenarioResult) -> None:
     """Simple bar chart of factor points (only factors scored in both cases)."""
     base = {fs.factor: fs.points for fs in result.base_score.factors}
@@ -143,6 +158,8 @@ def _factor_chart(result: ScenarioResult) -> None:
         return
     st.markdown("**Factor points (reported vs stressed)**")
     st.bar_chart(pd.DataFrame(rows).T, stack=False)
+    if points_unchanged_but_ratios_moved(result):
+        st.caption(NO_THRESHOLD_CROSSED_NOTE)
 
 
 # --------------------------------------------------------------------------------------
