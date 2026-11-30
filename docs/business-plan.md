@@ -231,18 +231,14 @@ A credit desk where analysts spend their time on judgment rather than transcript
 
 ### 6.1 Stakeholders and data flow
 
-```
-Company (filer) ──► SEC EDGAR (XBRL facts, free API) ──┐
-Borrower PDFs / analyst input ─────────────────────────┤
-                                                       ▼
-                     SolvIQ: confirm → normalise → validate → ratios → score → alerts
-                                                       │
-                     Analyst ◄── dashboard, stress scenario, HTML report
-                        │
-                     Reviewer ──► credit committee ──► lending decision
-                        │                                 │
-                 Credit policy (methodology owner)    Regulators / auditors
-```
+| Step | Who or what | Passes on to |
+|---|---|---|
+| 1 | **Company (filer)** publishes its 10-K; **borrowers** supply PDF statements | SEC EDGAR (XBRL facts, free API) or the analyst |
+| 2 | **SolvIQ** confirms the company, normalises and validates the data, then computes ratios, score and alerts | The analyst |
+| 3 | **Analyst** reviews the dashboard, stress scenario and HTML report | Reviewer |
+| 4 | **Reviewer** samples figures against the source | Credit committee |
+| 5 | **Credit committee** takes the lending decision (SolvIQ never does) | Borrower |
+| Oversight | **Credit policy** owns the methodology; **regulators and auditors** may inspect the credit file | — |
 
 **Data dependencies:** SEC EDGAR availability and its fair-access rules (identified User-Agent, rate limit); companies' choice of XBRL tags; the quality of PDFs supplied by borrowers.
 
