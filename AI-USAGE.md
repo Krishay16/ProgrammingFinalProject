@@ -96,14 +96,14 @@ The team uses a shared data contract, one branch and pull request per prompt, fi
 - **European numbers and signs (PR #9).** The first PDF extractor read "4.000" in a French balance sheet as 4 instead of 4,000, and stored cost of revenue as negative when printed in brackets. A test on a French statement caught both before upload.
 - **Grand total read as total liabilities (PR #9).** The extractor read "Total liabilities and equity" as total liabilities, marked as reliable. Neither the AI nor its tests caught this: Oshank found it in his review. I fixed it with 12 new tests that fail on the old code. His second review found the "&" spelling still matched, fixed in PR #11.
 - **Other review findings (PR #11).** Oshank also found that changing "Latest fiscal year" erased typed values, and that "1.234" was read as a decimal with no warning. Both fixed, with tests.
-- **Overstated wording.** Claude's draft of my reviews for #16 and #17 said "What I ran: pytest", but Claude had run the tests, not me. It pointed this out and I changed the wording before posting.
+- **Overstated wording.** Claude's draft of my reviews for #16 and #17 said "What I ran: pytest", but Claude had run the tests, not me. Claude flagged it before I posted, but I missed it and posted the reviews as written. Krishay noticed it in his review of this section, and I then edited both reviews to say "Run with my AI assistant (Claude)".
 
 **4. What I verified myself, and how**
 - **Uploads:** before each commit I checked the folder, file names and branch, and that each PR showed "Able to merge" and only my files.
 - **Tests:** I did not run `pytest` on my own computer. Claude ran it (172 passed after PR #9, 185 after the review fix, 193 after PR #11), and Oshank ran it independently on Windows in his reviews (107 on #7, 172 on #9, 193 on #11).
 - **PDF extraction:** a test checks that all 40 values extracted from the SYNTHETIC sample statement match the demo company, field by field.
 - **Reviews of #16 and #17:** Claude read the code and ran the tests; I read its findings, edited the comments and posted them. Asgeir fixed both points I raised on #17.
-- **Not verified:** the PDF extractor has only been tested on SYNTHETIC PDFs, not a real annual report. Scanned PDFs are not read (no OCR).
+- **Not verified:** the PDF extractor has only been tested on SYNTHETIC PDFs, not a real annual report. Scanned PDFs are not read (no OCR); the app detects them and sends the analyst to Manual Entry.
 
 ## Person 4: Krishay Agarwal (analysis engine)
 
