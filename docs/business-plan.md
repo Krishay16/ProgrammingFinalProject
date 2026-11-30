@@ -3,9 +3,11 @@
 **Traceable first-pass credit screening from public filings.**
 
 EDHEC Business School · Programming and AI for Corporate Finance (FIN_8546) · Final project, December 2026
+
 Team: Oshank (foundation and documentation), Asgeir (SEC data), Chiara (PDF and manual input), Krishay (analysis engine), Samy (dashboard, commentary and report)
 
 **Audience:** a sponsoring executive at a commercial lender, or an early-stage investor.
+
 **Decision requested:** sponsor a controlled pilot of SolvIQ with one corporate credit team.
 
 > SolvIQ provides an illustrative financial risk screening score, not an agency credit rating, a validated default probability, or a substitute for professional credit judgment.
@@ -106,7 +108,7 @@ The score is deliberately simple and fully inspectable. The full method is in `d
 | Coverage | 20 | Interest coverage (EBIT / interest) | ≥ 8x |
 | Cash flow | 15 | Free-cash-flow margin | ≥ 10% |
 
-Each factor earns 100%, 75%, 50%, 25% or 0% of its weight according to bands. The total maps to four risk bands, from "Lower" (≥ 80) to "High" (< 40) Indicative Financial Risk. **The weights and bands are illustrative design choices by the team. They are not validated banking standards and have not been calibrated against default data.**
+Each factor earns a share of its weight according to bands (100%, 75%, 50%, 25% or 0%; cash flow has no 25% band, and leverage averages its two ratios, e.g. 87.5%; see `docs/methodology.md`). The total maps to four risk bands, from "Lower" (≥ 80) to "High" (< 40) Indicative Financial Risk. **The weights and bands are illustrative design choices by the team. They are not validated banking standards and have not been calibrated against default data.**
 
 Two design rules matter for trust:
 
@@ -326,7 +328,7 @@ We have not priced these yet. A cost estimate per desk is a pilot deliverable.
 Full detail: `docs/methodology.md`.
 
 - **15 ratios:** current ratio, cash ratio, working capital, total debt, debt/equity, debt/assets, net debt, net debt/EBITDA, operating margin, net profit margin, return on assets, interest coverage, free cash flow, FCF margin, revenue growth. Each returns *valid*, *unavailable* (missing input) or *undefined* (not meaningful, e.g. negative equity), with an explanation.
-- **Score:** latest fiscal year only; 5 factors; bands at 100 / 75 / 50 / 25 / 0%; a value on a boundary scores the better band; any unscored factor gives "Insufficient Data".
+- **Score:** latest fiscal year only; 5 factors; bands at 100 / 75 / 50 / 25 / 0% (cash flow has no 25% band; leverage averages its two ratios); a value on a boundary scores the better band; any unscored factor gives "Insufficient Data".
 - **Alerts:** liquidity, leverage, negative equity, coverage, profitability, cash flow, two-year revenue decline, and data quality (12 key inputs), each with low, medium or high severity.
 - **Stress scenario:** percentage shocks to revenue, EBIT, debt and interest expense on a copy of the latest year; stressed values marked *derived*; the page is labelled "Illustrative Stress Scenario — Not Reported Financials".
 
@@ -363,7 +365,7 @@ Stress presets on the same company: EBIT −20% → 78.75; Revenue −10% and EB
 
 ## References
 
-- Federal Deposit Insurance Corporation. *FDIC-Insured Institutions Reported Return on Assets of 1.28 Percent and Net Income of $84.8 Billion in Third Quarter 2026* (Quarterly Banking Profile, Q3 2026), 24 November 2026. https://www.fdic.gov/news/press-releases
+- Federal Deposit Insurance Corporation. *FDIC-Insured Institutions Reported Return on Assets of 1.28 Percent and Net Income of $84.8 Billion in Third Quarter 2026* (Quarterly Banking Profile, Q3 2026), 24 November 2026. https://www.fdic.gov/news/press-releases/2026/fdic-insured-institutions-reported-return-assets-128-percent-and-net
 - U.S. Bureau of Labor Statistics. *Occupational Employment and Wages, May 2023: 13-2041 Credit Analysts.* https://www.bls.gov/oes/2023/may/oes132041.htm
 - U.S. Bureau of Labor Statistics. *May 2023 National Industry-Specific Occupational Employment and Wage Estimates, NAICS 522000 – Credit Intermediation and Related Activities.* https://www.bls.gov/oes/2023/may/naics3_522000.htm
 - U.S. Securities and Exchange Commission. *EDGAR Application Programming Interfaces.* https://www.sec.gov/search-filings/edgar-application-programming-interfaces
